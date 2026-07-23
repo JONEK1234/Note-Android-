@@ -415,6 +415,33 @@ export default function App() {
     }
   }, []);
 
+  // Auto-request fullscreen mode on app load or initial interaction
+  useEffect(() => {
+    const tryFullscreen = () => {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {
+          // Ignored if browser blocks without explicit user gesture
+        });
+      }
+    };
+
+    // Attempt immediately on mount
+    tryFullscreen();
+
+    // Trigger on first interaction anywhere on screen
+    const handleFirstInteraction = () => {
+      tryFullscreen();
+    };
+
+    window.addEventListener('click', handleFirstInteraction, { capture: true });
+    window.addEventListener('touchstart', handleFirstInteraction, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('click', handleFirstInteraction, { capture: true });
+      window.removeEventListener('touchstart', handleFirstInteraction);
+    };
+  }, []);
+
   // Monitor the visual viewport height changes to detect physical/virtual mobile keyboards
   useEffect(() => {
     if (typeof window === 'undefined' || !window.visualViewport) return;
@@ -1673,8 +1700,8 @@ export default function App() {
     setIsNewFolderModalOpen(false);
   };
 
-  const handleDeleteFolder = (folderId: string, event: React.MouseEvent) => {
-    event.stopPropagation();
+  const handleDeleteFolder = (folderId: string, event?: React.MouseEvent) => {
+    if (event) event.stopPropagation();
     const folder = folders.find(f => f.id === folderId);
     if (folder?.isSystem) {
       alert(t.cantDeleteAll);
@@ -2085,7 +2112,7 @@ export default function App() {
       </div>
       <div class="media-widget-body bg-neutral-900/50 p-3 rounded-xl flex flex-col gap-2 select-none">
         <div class="border-b border-neutral-855 pb-2 mb-1 select-none">
-          <span class="text-[10px] font-bold text-yellow-500 uppercase tracking-wider select-none">📈 ${chartType === 'table' ? '📋 Tabella Dati' : `Grafico ${chartType === 'bar' ? 'a Barre' : chartType === 'pie' ? 'a Torta' : 'a Linee'}`}</span>
+          <span class="text-[10px] font-bold text-yellow-500 uppercase tracking-wider select-none">📈 ${`Grafico ${chartType === 'bar' ? 'a Barre' : chartType === 'pie' ? 'a Torta' : 'a Linee'}`}</span>
         </div>
         ${innerChartHtml}
       </div>
@@ -3992,15 +4019,31 @@ export default function App() {
               <h3 className="font-bold text-sm text-white">{t.moveNoteTo}</h3>
               <div className="max-h-52 overflow-y-auto divide-y divide-neutral-850 border border-neutral-800 rounded-xl overflow-hidden">
                 {folders.filter(f => !f.isSystem).map(fol => (
-                  <button 
-                    key={fol.id}
-                    id={`move-target-folder-${fol.id}`}
-                    onClick={() => handleExecuteMoveNote(fol.id)}
-                    className="w-full text-left p-3 text-xs bg-neutral-950 hover:bg-neutral-900 text-neutral-300 font-medium transition block truncate"
-                  >
-                    📂 {fol.name}
-                  </button>
+                  <div key={fol.id} className="flex items-center justify-between bg-neutral-950 hover:bg-neutral-900 group transition">
+                    <button 
+                      id={`move-target-folder-${fol.id}`}
+                      onClick={() => handleExecuteMoveNote(fol.id)}
+                      className="flex-1 text-left p-3 text-xs text-neutral-300 font-medium truncate"
+                    >
+                      📂 {fol.name}
+                    </button>
+                    <button
+                      type="button"
+                      id={`delete-move-folder-${fol.id}`}
+                      title={settings.language === 'it' ? "Elimina cartella" : "Delete folder"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteFolder(fol.id, e);
+                      }}
+                      className="p-3 text-neutral-500 hover:text-red-400 transition cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 ))}
+                {folders.filter(f => !f.isSystem).length === 0 && (
+                  <p className="p-3 text-center text-xs text-neutral-500">Nessuna cartella personalizzata</p>
+                )}
               </div>
 
               <button 
@@ -4009,7 +4052,7 @@ export default function App() {
                   setMoveNoteFolderModalOpen(false);
                   setMovingNoteId(null);
                 }}
-                className="w-full py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-750 text-neutral-400 text-xs font-semibold"
+                className="w-full py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-750 text-neutral-400 text-xs font-semibold cursor-pointer"
               >
                 {t.cancel}
               </button>
